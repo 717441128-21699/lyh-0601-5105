@@ -11,6 +11,7 @@ import {
   UserOutlined,
   LogoutOutlined,
   BellOutlined,
+  HistoryOutlined,
 } from '@ant-design/icons';
 import { Outlet, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuthStore } from '@/stores/auth';
@@ -49,6 +50,11 @@ const MainLayout: React.FC = () => {
       label: <Link to="/reports">报表中心</Link>,
     },
     {
+      key: '/config-history',
+      icon: <HistoryOutlined />,
+      label: <Link to="/config-history">配置历史</Link>,
+    },
+    {
       key: '/health-scores',
       icon: <HeartOutlined />,
       label: <Link to="/health-scores">健康评分</Link>,
@@ -79,6 +85,7 @@ const MainLayout: React.FC = () => {
     if (location.pathname.startsWith('/changes')) return '/changes';
     if (location.pathname.startsWith('/tickets')) return '/tickets';
     if (location.pathname.startsWith('/reports')) return '/reports';
+    if (location.pathname.startsWith('/config-history')) return '/config-history';
     if (location.pathname.startsWith('/health-scores')) return '/health-scores';
     if (location.pathname.startsWith('/audit-logs')) return '/audit-logs';
     return location.pathname;

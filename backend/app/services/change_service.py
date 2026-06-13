@@ -1,3 +1,4 @@
+import re
 from typing import Optional, List, Tuple, Dict
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_, desc, func
@@ -8,6 +9,7 @@ from app.models.snapshot import ConfigSnapshot
 from app.models.ticket import Ticket, TicketType, TicketStatus, TicketPriority
 from app.schemas.snapshot import ChangeResponse, ChangeListResponse
 from app.core.utils import now_utc
+from app.core.config import settings
 from app.services.diff_engine import ConfigDiffEngine, DiffLineDetail
 from app.core.logging import logger
 
@@ -134,6 +136,16 @@ class ChangeService:
         new_snapshot: ConfigSnapshot,
         diff: DiffLineDetail
     ) -> ConfigChange:
+        is_unauthorized = False
+        content = diff.new_content or diff.old_content or ""
+        for pattern in settings.HIGH_RISK_PATTERNS:
+            if re.search(pattern, content, re.IGNORECASE):
+                is_unauthorized = True
+                break
+
+        if not is_unauthorized and diff.risk_level in [RiskLevel.CRITICAL, RiskLevel.HIGH]:
+            is_unauthorized = True
+
         change = ConfigChange(
             device_id=device.id,
             old_snapshot_id=old_snapshot.id if old_snapshot else None,
@@ -149,6 +161,7 @@ class ChangeService:
             context_before=diff.context_before,
             context_after=diff.context_after,
             matched_patterns=diff.matched_patterns,
+            is_unauthorized=is_unauthorized,
             detected_at=now_utc()
         )
         self.db.add(change)

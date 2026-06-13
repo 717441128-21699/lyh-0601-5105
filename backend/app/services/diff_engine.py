@@ -146,7 +146,9 @@ class ConfigDiffEngine:
                         risk_level, risk_score, patterns = self.evaluate_risk(
                             new_line, ChangeType.MODIFIED
                         )
-                        module = self.detect_module(new_line) or self.detect_module(old_line)
+                        module = self.detect_module(new_line)
+                        if module == ChangeModule.OTHER:
+                            module = self.detect_module(old_line)
                         diffs.append(DiffLineDetail(
                             change_type=ChangeType.MODIFIED,
                             line_number_old=old_range[i] + 1,

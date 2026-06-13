@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, Enum, ForeignKey, JSON, BigInteger
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, Enum, ForeignKey, JSON, BigInteger, Index
 from sqlalchemy.orm import relationship
 import enum
 
@@ -33,6 +33,8 @@ class ConfigSnapshot(Base):
     archive_path = Column(String(500))
 
     parent_id = Column(Integer, ForeignKey("config_snapshots.id"), nullable=True)
+
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     device = relationship("Device", back_populates="snapshots")
     parent = relationship("ConfigSnapshot", remote_side=[id])

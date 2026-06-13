@@ -5,18 +5,13 @@ from typing import Optional
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from saq import Queue
-from saq.job import Job
-import redis.asyncio as redis
-
-from app.core.config import settings
-from app.core.database import AsyncSessionLocal, get_db
+from app.core.database import AsyncSessionLocal
 from app.core.logging import logger
 from app.core.utils import chunk_list
+from app.core.config import settings
 
 
-async def scan_device_task(ctx, device_id: int):
-    """扫描单个设备配置快照并检测变更"""
+async def scan_device(device_id: int):
     from app.services.device_service import DeviceService
     from app.services.snapshot_service import SnapshotService
     from app.services.change_service import ChangeService
@@ -87,24 +82,22 @@ async def scan_device_task(ctx, device_id: int):
             return {"success": False, "error": str(e)}
 
 
-async def batch_scan_devices_task(ctx, device_ids: Optional[list] = None):
-    """批量扫描设备"""
+async def batch_scan_devices(device_ids: Optional[list] = None):
     from app.services.device_service import DeviceService
 
-    async with AsyncSessionLocal() as db:
-        device_service = DeviceService(db)
-        if not device_ids:
+    if not device_ids:
+        async with AsyncSessionLocal() as db:
+            device_service = DeviceService(db)
             devices = await device_service.get_all_monitored()
             device_ids = [d.id for d in devices]
 
     logger.info(f"开始批量扫描 {len(device_ids)} 个设备")
 
-    queue = get_queue()
     batches = chunk_list(device_ids, settings.SCAN_BATCH_SIZE)
 
     results = []
     for batch in batches:
-        tasks = [scan_device_task({}, device_id) for device_id in batch]
+        tasks = [scan_device(device_id) for device_id in batch]
         batch_results = await asyncio.gather(*tasks, return_exceptions=True)
         results.extend(batch_results)
         await asyncio.sleep(0.5)
@@ -115,8 +108,7 @@ async def batch_scan_devices_task(ctx, device_ids: Optional[list] = None):
     return {"total": len(device_ids), "success": success_count}
 
 
-async def check_and_escalate_tickets_task(ctx):
-    """检查并升级超期工单"""
+async def check_and_escalate_tickets():
     from app.services.ticket_service import TicketService
 
     async with AsyncSessionLocal() as db:
@@ -126,8 +118,7 @@ async def check_and_escalate_tickets_task(ctx):
         return {"escalated": count}
 
 
-async def generate_daily_report_task(ctx):
-    """生成每日合规报告"""
+async def generate_daily_report():
     from app.services.report_service import ReportService
 
     async with AsyncSessionLocal() as db:
@@ -137,8 +128,7 @@ async def generate_daily_report_task(ctx):
         return {"report_id": report.id, "title": report.title}
 
 
-async def calculate_monthly_health_scores_task(ctx):
-    """计算月度健康评分"""
+async def calculate_monthly_health_scores():
     from app.services.report_service import ReportService
     from datetime import datetime
 
@@ -150,8 +140,7 @@ async def calculate_monthly_health_scores_task(ctx):
         return {"month": month, "devices": len(scores)}
 
 
-async def archive_old_snapshots_task(ctx, days: int = 30):
-    """归档旧快照"""
+async def archive_old_snapshots(days: int = 30):
     from app.services.backup_service import BackupService
 
     async with AsyncSessionLocal() as db:
@@ -161,42 +150,5 @@ async def archive_old_snapshots_task(ctx, days: int = 30):
         return {"archived": count}
 
 
-_redis = None
-_queue = None
-
-
-def get_redis():
-    global _redis
-    if _redis is None:
-        _redis = redis.from_url(settings.REDIS_URL, decode_responses=True)
-    return _redis
-
-
-def get_queue():
-    global _queue
-    if _queue is None:
-        r = get_redis()
-        _queue = Queue(r, name="netcmdb_tasks")
-    return _queue
-
-
-async def main():
-    logger.info("启动 Worker 进程...")
-    queue = get_queue()
-
-    functions = {
-        "scan_device": scan_device_task,
-        "batch_scan_devices": batch_scan_devices_task,
-        "check_and_escalate_tickets": check_and_escalate_tickets_task,
-        "generate_daily_report": generate_daily_report_task,
-        "calculate_monthly_health_scores": calculate_monthly_health_scores_task,
-        "archive_old_snapshots": archive_old_snapshots_task,
-    }
-
-    from saq import Worker
-    worker = Worker(queue, functions=functions, concurrency=settings.MAX_CONCURRENT_TASKS)
-    await worker.start()
-
-
 if __name__ == "__main__":
-    asyncio.run(main())
+    asyncio.run(batch_scan_devices())

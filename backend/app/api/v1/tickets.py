@@ -42,6 +42,15 @@ async def list_tickets(
     )
 
 
+@router.get("/stats/summary")
+async def get_ticket_stats(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    service = TicketService(db)
+    return await service.get_statistics()
+
+
 @router.get("/{ticket_id}", response_model=TicketResponse)
 async def get_ticket(
     ticket_id: int,
@@ -130,12 +139,3 @@ async def close_ticket(
     if not ticket:
         raise HTTPException(status_code=404, detail="工单不存在")
     return TicketResponse.model_validate(ticket)
-
-
-@router.get("/stats/summary")
-async def get_ticket_stats(
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
-):
-    service = TicketService(db)
-    return await service.get_statistics()

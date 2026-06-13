@@ -1,18 +1,21 @@
+import os
 from typing import Optional, List
-from datetime import datetime
+from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, and_, func
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_role
 from app.models.user import User, UserRole
-from app.models.report import ReportType
+from app.models.report import Report, ReportType
 from app.schemas.report import (
     ReportResponse, ReportListResponse, ReportGenerateRequest,
     HealthScoreResponse, AuditLogResponse, AuditLogListResponse, DashboardStats
 )
 from app.models.audit import AuditAction
+from app.models.change import ConfigChange, RiskLevel
 from app.services.report_service import ReportService
 from app.services.audit_service import AuditService
 from app.services.backup_service import BackupService
@@ -41,59 +44,12 @@ async def list_reports(
     )
 
 
-@router.get("/{report_id}", response_model=ReportResponse)
-async def get_report(
-    report_id: int,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
-):
-    service = ReportService(db)
-    report = await service.db.get(Report, report_id) if False else None
-    from app.models.report import Report
-    result = await service.db.execute(select(Report).where(Report.id == report_id))
-    report = result.scalar_one_or_none()
-    if not report:
-        raise HTTPException(status_code=404, detail="报告不存在")
-    return ReportResponse.model_validate(report)
-
-
-@router.get("/{report_id}/download")
-async def download_report(
-    report_id: int,
-    format: str = Query("pdf", pattern="^(pdf|excel)$"),
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
-):
-    from app.models.report import Report
-    from sqlalchemy import select
-
-    result = await db.execute(select(Report).where(Report.id == report_id))
-    report = result.scalar_one_or_none()
-    if not report:
-        raise HTTPException(status_code=404, detail="报告不存在")
-
-    file_path = report.pdf_path if format == "pdf" else report.excel_path
-    if not file_path or not os.path.exists(file_path):
-        raise HTTPException(status_code=404, detail="报告文件不存在")
-
-    import os
-    filename = os.path.basename(file_path)
-    media_type = "application/pdf" if format == "pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-
-    return FileResponse(
-        file_path,
-        media_type=media_type,
-        filename=filename
-    )
-
-
 @router.post("/generate", response_model=ReportResponse, status_code=201)
 async def generate_report(
     data: ReportGenerateRequest,
     current_user: User = Depends(require_role(UserRole.ADMIN, UserRole.MANAGER)),
     db: AsyncSession = Depends(get_db)
 ):
-    import os
     service = ReportService(db)
     if data.report_type == ReportType.DAILY_COMPLIANCE:
         report = await service.generate_daily_compliance_report()
@@ -156,8 +112,6 @@ async def get_dashboard_stats(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    from datetime import datetime, timedelta
-
     device_service = DeviceService(db)
     change_service = ChangeService(db)
     ticket_service = TicketService(db)
@@ -165,10 +119,6 @@ async def get_dashboard_stats(
     device_stats = await device_service.get_statistics()
     today_changes = await change_service.get_today_changes()
     ticket_stats = await ticket_service.get_statistics()
-
-    from app.models.change import ConfigChange, RiskLevel
-    from app.models.audit import AuditLog
-    from sqlalchemy import select, and_, func
 
     critical_q = await db.execute(
         select(func.count(ConfigChange.id)).where(
@@ -197,4 +147,43 @@ async def get_dashboard_stats(
         monthly_drift_rate=0.0,
         rollback_success_rate=ticket_stats.get("rollback_success_rate", 100.0),
         unauthorized_changes=unauthorized_changes
+    )
+
+
+@router.get("/{report_id}", response_model=ReportResponse)
+async def get_report(
+    report_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    result = await db.execute(select(Report).where(Report.id == report_id))
+    report = result.scalar_one_or_none()
+    if not report:
+        raise HTTPException(status_code=404, detail="报告不存在")
+    return ReportResponse.model_validate(report)
+
+
+@router.get("/{report_id}/download")
+async def download_report(
+    report_id: int,
+    format: str = Query("pdf", pattern="^(pdf|excel)$"),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    result = await db.execute(select(Report).where(Report.id == report_id))
+    report = result.scalar_one_or_none()
+    if not report:
+        raise HTTPException(status_code=404, detail="报告不存在")
+
+    file_path = report.pdf_path if format == "pdf" else report.excel_path
+    if not file_path or not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="报告文件不存在")
+
+    filename = os.path.basename(file_path)
+    media_type = "application/pdf" if format == "pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+    return FileResponse(
+        file_path,
+        media_type=media_type,
+        filename=filename
     )

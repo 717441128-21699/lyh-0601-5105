@@ -67,7 +67,7 @@ class Ticket(Base):
     approval_time = Column(DateTime)
     completion_time = Column(DateTime)
 
-    metadata = Column(JSON, default=dict)
+    extra_data = Column(JSON, default=dict)
 
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

@@ -13,6 +13,7 @@ import TicketDetailPage from '@/pages/TicketDetail';
 import ReportsPage from '@/pages/Reports';
 import AuditLogsPage from '@/pages/AuditLogs';
 import HealthScoresPage from '@/pages/HealthScores';
+import ConfigHistoryPage from '@/pages/ConfigHistory';
 
 const PrivateRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -45,6 +46,7 @@ const App: React.FC = () => {
         <Route path="reports" element={<ReportsPage />} />
         <Route path="health-scores" element={<HealthScoresPage />} />
         <Route path="audit-logs" element={<AuditLogsPage />} />
+        <Route path="config-history" element={<ConfigHistoryPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>

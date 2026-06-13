@@ -9,7 +9,7 @@ from sqlalchemy import select, and_, desc, func, or_
 from app.models.device import Device, DeviceImportance
 from app.models.snapshot import ConfigSnapshot, SnapshotStatus
 from app.models.change import ConfigChange, ChangeType, RiskLevel, ChangeModule
-from app.models.ticket import Ticket, TicketType, TicketStatus
+from app.models.ticket import Ticket, TicketType, TicketStatus, TicketPriority
 from app.models.report import Report, ReportType, DeviceHealthScore
 from app.models.user import User
 from app.core.config import settings
@@ -368,9 +368,6 @@ class ReportService:
         from app.schemas.ticket import TicketCreate
         from app.models.user import UserRole
 
-        admin_q = await self.db.execute(
-            select(Device).where(User.role == UserRole.ADMIN)
-        )
         admins = await self.db.execute(select(User).where(User.role == UserRole.ADMIN))
         admin = admins.scalars().first()
         if not admin:
@@ -381,7 +378,7 @@ class ReportService:
             description=f"设备 {device.hostname} (IP: {device.ip_address}) 连续两个月配置漂移率超过10%，请进行专项审查和整改。\n\n当月漂移率: {health_score.drift_rate}%\n当月健康评分: {health_score.score}",
             device_id=device.id,
             ticket_type=TicketType.COMPLIANCE,
-            priority="P1" if device.importance in [DeviceImportance.CRITICAL, DeviceImportance.HIGH] else "P2",
+            priority=TicketPriority.P1 if device.importance in [DeviceImportance.CRITICAL, DeviceImportance.HIGH] else TicketPriority.P2,
             deadline=now_utc() + timedelta(days=7),
             assignee_id=admin.id
         )

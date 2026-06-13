@@ -13,6 +13,8 @@ import {
   InputNumber,
   message,
   Tooltip,
+  Row,
+  Col,
 } from 'antd';
 import { PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -383,17 +385,6 @@ const DevicesPage: React.FC = () => {
         </Form>
       </Modal>
     </Card>
-  );
-};
-
-const Row: React.FC<any> = ({ children, ...props }) => (
-  <div style={{ display: 'flex', flexWrap: 'wrap', ...props }}>{children}</div>
-);
-
-const Col: React.FC<any> = ({ children, span, ...props }) => {
-  const width = (span / 24) * 100;
-  return (
-    <div style={{ width: `${width}%`, padding: '0 8px', ...props }}>{children}</div>
   );
 };
 

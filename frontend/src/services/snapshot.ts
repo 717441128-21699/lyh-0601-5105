@@ -78,4 +78,10 @@ export const snapshotApi = {
   listChanges: (params?: Record<string, any>) =>
     request.get<ChangeListResponse>('/snapshots/changes/list', { params }),
   getChange: (id: number) => request.get<Change>(`/snapshots/changes/${id}`),
+  exportHistory: (deviceId: number, startDate?: string, endDate?: string) => {
+    const params: Record<string, any> = { device_id: deviceId };
+    if (startDate) params.start_date = startDate;
+    if (endDate) params.end_date = endDate;
+    return `/api/v1/snapshots/history/export?${new URLSearchParams(params).toString()}`;
+  },
 };

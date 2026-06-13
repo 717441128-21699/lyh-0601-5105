@@ -246,6 +246,15 @@ class TicketService:
             details={"comment": comment}
         )
 
+        if ticket.ticket_type == TicketType.ROLLBACK:
+            try:
+                success, error = await self.execute_rollback(ticket_id, current_user)
+                if not success:
+                    logger.warning(f"工单 {ticket.ticket_no} 自动回滚失败: {error}")
+            except Exception as e:
+                logger.error(f"工单 {ticket.ticket_no} 自动回滚异常: {str(e)}")
+            ticket = await self.get_by_id(ticket_id)
+
         return ticket
 
     async def reject(self, ticket_id: int, current_user: User, comment: Optional[str] = None) -> Optional[Ticket]:
