@@ -1,0 +1,140 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: netcmdb_postgres
+    environment:
+      POSTGRES_USER: netcmdb
+      POSTGRES_PASSWORD: netcmdb_pass
+      POSTGRES_DB: netcmdb
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netcmdb"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: netcmdb_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: netcmdb_rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: netcmdb
+      RABBITMQ_DEFAULT_PASS: netcmdb_pass
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "check_port_connectivity"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: netcmdb_backend
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://netcmdb:netcmdb_pass@postgres:5432/netcmdb
+      - REDIS_URL=redis://redis:6379/0
+      - RABBITMQ_URL=amqp://netcmdb:netcmdb_pass@rabbitmq:5672/
+      - SECRET_KEY=your-secret-key-change-in-production
+      - ACCESS_TOKEN_EXPIRE_MINUTES=1440
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+      - backup_data:/app/backups
+      - report_data:/app/reports
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: netcmdb_worker
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://netcmdb:netcmdb_pass@postgres:5432/netcmdb
+      - REDIS_URL=redis://redis:6379/0
+      - RABBITMQ_URL=amqp://netcmdb:netcmdb_pass@rabbitmq:5672/
+      - SECRET_KEY=your-secret-key-change-in-production
+    command: python -m app.worker.main
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+      - backup_data:/app/backups
+      - report_data:/app/reports
+
+  scheduler:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: netcmdb_scheduler
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://netcmdb:netcmdb_pass@postgres:5432/netcmdb
+      - REDIS_URL=redis://redis:6379/0
+      - RABBITMQ_URL=amqp://netcmdb:netcmdb_pass@rabbitmq:5672/
+      - SECRET_KEY=your-secret-key-change-in-production
+    command: python -m app.scheduler.main
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+      - backup_data:/app/backups
+      - report_data:/app/reports
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: netcmdb_frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+  backup_data:
+  report_data:
